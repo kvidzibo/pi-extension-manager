@@ -87,14 +87,23 @@ test("startup prompt rows split Pi's rendered prompt without double counting or 
 	const systemPrompt = buildSystemPrompt({ cwd, selectedTools: ["read", "alpha"], toolGuidelines: { read: ["Use read."] }, contextFiles: files, skills });
 	const skillsLength = `<skills>\n${formatSkillsForPrompt(skills, "read").trim()}\n</skills>`.length;
 	const fileLengths = files.map((file) => block(file).length);
+	// The read rule is counted with the core tool definition, once, although the global file repeats it.
+	const nonBaseLength = fileLengths[0] + fileLengths[1] + skillsLength + "- Use read.\n".length;
 	const rows = collectPromptRows(systemPrompt, all, ["read", "alpha"], cwd, agentDir);
 	assert.deepEqual(rows, [
-		// The read rule is counted with the core tool definition, once, although the global file repeats it.
-		{ label: "Base prompt and rules", tokens: tokens(systemPrompt.length - fileLengths[0] - fileLengths[1] - skillsLength - "- Use read.\n".length) },
+		{ label: "Base prompt and rules", tokens: tokens(systemPrompt.length - nonBaseLength) },
 		{ label: "Global AGENTS.md", tokens: tokens(fileLengths[0]) },
 		{ label: "Project AGENTS.md", tokens: tokens(fileLengths[1]) },
 		{ label: "Skills (2)", tokens: tokens(skillsLength) },
 		{ label: "Core tools (1)", tokens: tokens(JSON.stringify({ name: read.name, description: read.description, parameters: read.parameters, promptGuidelines: read.promptGuidelines }).length) },
+	]);
+
+	// Pi 1.9.1+ inserts the selected model before cwd. Keep its text in the base estimate.
+	const withModel = systemPrompt.replace("\n\n<cwd>\n", "\n\n<model>\nYou are powered by the model Example (provider: test).\n</model>\n\n<cwd>\n");
+	assert.notEqual(withModel, systemPrompt);
+	assert.deepEqual(collectPromptRows(withModel, all, ["read", "alpha"], cwd, agentDir), [
+		{ label: "Base prompt and rules", tokens: tokens(withModel.length - nonBaseLength) },
+		...rows.slice(1),
 	]);
 
 	// Several project files are told apart by path; a custom prompt has no rules or skills sections to find.
