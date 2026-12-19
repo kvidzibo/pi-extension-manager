@@ -1,6 +1,6 @@
 {
   "name": "@kvidzibo/pi-extension-manager",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Inspect Pi extension context and estimated tokens; enable or disable extensions.",
   "type": "module",
   "license": "MIT",

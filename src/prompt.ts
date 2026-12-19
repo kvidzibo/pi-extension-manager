@@ -30,8 +30,9 @@ export function promptParts(prompt: string) {
 	const close = open < 0 ? -1 : head.indexOf("\n</rules>\n\n<docs>\n", open);
 	const rulesStart = open + RULES_OPEN.length;
 	const rules = close < 0 ? "" : head.slice(rulesStart, close + 1);
-	// Pi renders skills between project context and cwd; skill text is XML-escaped.
-	const skillsEnd = prompt.indexOf(`${SKILLS_CLOSE}\n\n<cwd>\n`, after);
+	// Pi 1.9.1+ can follow skills with the model section instead of cwd.
+	let skillsEnd = prompt.indexOf(`${SKILLS_CLOSE}\n\n<cwd>\n`, after);
+	if (skillsEnd < 0) skillsEnd = prompt.indexOf(`${SKILLS_CLOSE}\n\n<model>\n`, after);
 	const skillsStart = skillsEnd < 0 ? -1 : prompt.lastIndexOf("\n\n<skills>\n", skillsEnd) + 2;
 	const skills = skillsStart >= Math.max(after, 2) ? prompt.slice(skillsStart, skillsEnd + SKILLS_CLOSE.length) : "";
 	return { files, skills, rules, rulesStart };
