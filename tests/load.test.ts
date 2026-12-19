@@ -42,3 +42,45 @@ test("manifest loads through Pi and prints one non-context entry only at TUI sta
 	assert.deepEqual(entries[0].data, { rows: [], prompt: [] });
 	assert.ok(extension.entryRenderers.has(entries[0].type));
 });
+
+test("only startup and the pre-request inspector ask for a model rules preview", async (t) => {
+	const home = mkdtempSync(join(tmpdir(), "pi-extension-manager-preview-"));
+	const previous = process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = home;
+	t.after(() => {
+		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = previous;
+		rmSync(home, { recursive: true, force: true });
+	});
+	const { loadExtensions } = await import(new URL("./core/extensions/loader.js", import.meta.resolve("@earendil-works/pi-coding-agent")).href);
+	const { buildSystemPrompt } = await import(new URL("./core/system-prompt.js", import.meta.resolve("@earendil-works/pi-coding-agent")).href);
+	const { createEventBus } = await import("@earendil-works/pi-coding-agent");
+	const events = createEventBus();
+	const { extensions: [extension], runtime } = await loadExtensions([join(root, "index.ts")], home, events);
+	let previews = 0;
+	events.on("pi-model-rules:preview:v1", provide => {
+		if (typeof provide === "function") provide(async () => {
+			previews++;
+			return { replacement: { file: "astra.md", content: "Private replacement" }, bullets: ["Private rule"] };
+		});
+	});
+	const ctx = {
+		mode: "tui", cwd: home, model: { id: "astra", provider: "test" },
+		getSystemPrompt: () => buildSystemPrompt({ cwd: home, contextFiles: [{ path: join(home, "AGENTS.md"), content: "Default" }] }),
+		waitForIdle: async () => {}, sessionManager: { getBranch: () => [] }, ui: { custom: async () => {} },
+	};
+	runtime.getCommands = runtime.getAllTools = runtime.getActiveTools = () => [];
+	let saved = "";
+	runtime.appendEntry = (_type: string, data: unknown) => { saved = JSON.stringify(data); };
+	await extension.handlers.get("session_start")[0]({ reason: "startup" }, ctx);
+	await extension.handlers.get("resources_discover")[0]({}, ctx);
+	assert.match(saved, /Global AGENTS.md → astra.md/);
+	assert.match(saved, /Model rules/);
+	assert.doesNotMatch(saved, /Private|Default/);
+	const inspect = () => extension.commands.get("pi-extensions").handler("", ctx);
+	await inspect();
+	assert.equal(previews, 2);
+	await extension.handlers.get("context_with_system")[0]({ messages: [{ role: "system", content: "Observed" }] }, ctx);
+	await inspect();
+	assert.equal(previews, 2);
+});

@@ -109,7 +109,7 @@ export function inspectContext(options: {
 				note: known ? "Registered definition before loadout rewrites; not the final provider declaration." : "Catalog inclusion or definition cost unavailable; registered content only." });
 		}
 		if (options.systemPrompt) shared.items.push({ label: "System prompt", kind: "instructions", content: options.systemPrompt,
-			tokens: estimate(options.systemPrompt), note: "Current effective prompt; base instructions and extension injections cannot be separated." });
+			tokens: estimate(options.systemPrompt), note: "Prompt preview; per-turn hooks may still change it." });
 	}
 
 	messages.forEach((message, index) => {

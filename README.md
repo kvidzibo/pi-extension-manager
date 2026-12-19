@@ -37,8 +37,8 @@ Navigation follows Pi's configured keybindings.
   instructions, tool calls/results, and conversation messages. Later hooks and
   provider conversion may still change that snapshot.
 - Before a request is observed, it shows **registered definitions before loadout**,
-  the current system prompt, and resolved branch messages, respecting compaction
-  and context edits. Session starts, tree navigation and compaction reset the
+  a preview of the system prompt, and resolved branch messages, respecting
+  compaction and context edits. Session starts, tree navigation and compaction reset the
   observed snapshot. Run another model turn to observe a fresh request.
 - Tool content is grouped by its **current registered source/name**, not historical
   ownership. Nested tool results are visible only in the outer result's content.
@@ -102,8 +102,16 @@ The startup table is a historical snapshot with two blocks:
   skills list, and the remaining base prompt and rules, plus active core tool
   definitions. Rules already counted with a tool definition are not counted again.
 
+With [pi-model-rules](https://github.com/kvidzibo/pi-model-rules) 0.4.0 or
+newer loaded, the startup table and pre-request inspector preview the active
+model's instructions. `Global AGENTS.md → gpt-6.3-astra.md` counts the replacement
+instead of the original. **Model rules** counts only the added text, including
+the section wrapper for a custom prompt. The inspector refreshes the preview
+when opened; after a request it uses the observed messages instead. Without
+a compatible extension, both views use Pi's unmodified prompt.
+
 **Startup context** adds both blocks. It excludes what is only known later:
-skills contributed by extensions, prompt sections and messages that extensions
+skills contributed by extensions, other prompt sections and messages that extensions
 inject per turn, and the conversation. Each block shows up to eight rows; totals
 cover all rows, and unknown sources are counted separately. The inspector has no
 source cap.
