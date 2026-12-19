@@ -2,8 +2,9 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildSessionContext, getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { collectPromptRows, collectRows, type InventoryRow, type StartupSummary } from "./src/inventory.ts";
+import { previewPrompt } from "./src/prompt.ts";
 import { renderTable } from "./src/table.ts";
-import { inspectContext, type Inspection } from "./src/context.ts";
+import { inspectContext, literalText, type Inspection } from "./src/context.ts";
 import { showInspector } from "./src/inspector.ts";
 import { loadToggles } from "./src/toggle.ts";
 
@@ -40,10 +41,19 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 			await ctx.waitForIdle();
-			const inspection = observed ?? inspectContext({ tools: pi.getAllTools(), active: pi.getActiveTools(),
-				messages: buildSessionContext(ctx.sessionManager.getBranch()).messages,
-				systemPrompt: ctx.getSystemPrompt(), sources: sources(),
-				scope: "Current branch · registered definitions before loadout · no request observed since load/reset" });
+			let inspection = observed;
+			if (!inspection) {
+				const preview = await previewPrompt(pi.events, ctx, getAgentDir());
+				const changes = [
+					preview.replacement && `Global AGENTS.md → ${literalText(preview.replacement)}`,
+					preview.ruleChars && "model rules",
+				].filter(Boolean);
+				inspection = inspectContext({ tools: pi.getAllTools(), active: pi.getActiveTools(),
+					messages: buildSessionContext(ctx.sessionManager.getBranch()).messages,
+					systemPrompt: preview.systemPrompt, sources: sources(),
+					scope: "Current branch · registered definitions before loadout · no request observed since load/reset" +
+						(changes.length ? `\nPreview: ${changes.join(" · ")}` : "") });
+			}
 			// Not offered for this extension: disabling it would remove the menu that re-enables it.
 			const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
 			const self = real(fileURLToPath(import.meta.url));
@@ -56,13 +66,15 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 	// All session_start handlers have finished, including late tool registrations.
-	pi.on("resources_discover", (_event, ctx) => {
+	pi.on("resources_discover", async (_event, ctx) => {
 		if (!startup) return;
 		startup = false;
+		const agentDir = getAgentDir();
+		const preview = await previewPrompt(pi.events, ctx, agentDir);
 		const tools = pi.getAllTools();
 		const active = pi.getActiveTools();
 		// Only estimates are stored: the prompt text itself may be sensitive.
 		pi.appendEntry(ENTRY, { rows: collectRows(tools, active),
-			prompt: collectPromptRows(ctx.getSystemPrompt(), tools, active, ctx.cwd, getAgentDir()) } satisfies StartupSummary);
+			prompt: collectPromptRows(preview, tools, active, ctx.cwd, agentDir) } satisfies StartupSummary);
 	});
 }
