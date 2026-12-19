@@ -34,6 +34,7 @@ test("preview matches Pi's rendered replacement and unique guidelines; startup c
 		const extra = preview.systemPrompt.length - buildSystemPrompt(effective).length;
 		assert.equal(preview.ruleChars, extra);
 		const rows = collectPromptRows(preview, [], [], cwd, agentDir);
+		assert.deepEqual(rows.map(row => row.label), ["Base prompt and rules", "Model rules", "Global AGENTS.md → astra.md", "Project AGENTS.md"]);
 		// Delimiter examples inside a replacement must count as text, not new paths in session data.
 		const expected = collectPromptRows(buildSystemPrompt({ ...options, contextFiles: [
 			{ ...global, content: "x".repeat(replacement.content.length) }, project,
@@ -69,4 +70,6 @@ test("custom prompts keep project files and repeated bullets; missing or failing
 	assert.equal(result.systemPrompt, expected);
 	assert.equal(result.ruleChars, expected.length - base.length);
 	assert.equal(result.replacement, undefined);
+	assert.deepEqual(collectPromptRows(result, [], [], cwd, agentDir).map(row => row.label),
+		["Base prompt and rules", "Project AGENTS.md", "Model rules"]);
 });
