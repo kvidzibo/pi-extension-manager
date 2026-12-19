@@ -95,12 +95,13 @@ differently by different providers.
 The startup table is a historical snapshot with two blocks:
 
 - **Extension tools**: active extension tool definitions, including registered
-  prompt guidelines, before loadout rewrites. Catalog-only codemode costs are
-  `n/a` because Pi does not expose its inline catalog budget.
-- **Prompt context**: the system prompt at startup, split into each loaded context
-  file (`Global` for files in Pi's agent directory, `Project` otherwise), the
-  skills list, and the remaining base prompt and rules, plus active core tool
-  definitions. Rules already counted with a tool definition are not counted again.
+  prompt guidelines, before loadout rewrites. Extensions appear in the order of
+  their first visible tool in Pi's registry (`pi.getAllTools()`). Catalog-only
+  codemode costs are `n/a` because Pi does not expose its inline catalog budget.
+- **Prompt context**: the base prompt and rules first, then context files and
+  skills in prompt order. Files in Pi's agent directory are labeled `Global`,
+  others `Project`. Active core tool definitions appear last. Rules already
+  counted with a tool definition are not counted again.
 
 With [pi-model-rules](https://github.com/kvidzibo/pi-model-rules) 0.4.0 or
 newer loaded, the startup table and pre-request inspector preview the active

@@ -54,6 +54,21 @@ test("startup inventory groups exposed extension tools and renders honest, width
 	assert.match(renderTable([], 100, theme).join("\n"), /No active extension tools/);
 });
 
+test("startup keeps Pi's tool order across and within extension groups, even past the row cap", () => {
+	const sources = Array.from({ length: 8 }, (_, i) => `source_${i}`);
+	const tools = [
+		tool("zeta", "/examples/first.ts"),
+		...sources.map((name, i) => tool(`tool_${i}`, `/examples/${name}.ts`, { description: "x".repeat(100 * i) })),
+		tool("alpha", "/examples/first.ts"),
+	];
+	const rows = collectRows(tools, tools.map(t => t.name).reverse());
+	assert.deepEqual(rows.map(row => row.extension), ["first", ...sources]);
+	assert.deepEqual(rows[0].tools, ["zeta", "alpha"]);
+	const text = renderTable(rows, 80, theme).join("\n");
+	assert.match(text, /first.*source_6.*\+1 more/s);
+	assert.doesNotMatch(text, /source_7/);
+});
+
 test("startup prompt rows split Pi's rendered prompt without double counting or trusting tag-like text", async () => {
 	const { buildSystemPrompt } = await import(new URL("./core/system-prompt.js", import.meta.resolve("@earendil-works/pi-coding-agent")).href);
 	const { formatSkillsForPrompt } = await import("@earendil-works/pi-coding-agent");
@@ -61,7 +76,6 @@ test("startup prompt rows split Pi's rendered prompt without double counting or 
 	const cwd = `${agentDir}/ext/a"b`;
 	const tokens = (length: number) => Math.ceil(length / 4);
 	const block = (file: { path: string; content: string }) => `<project_instructions path="${file.path}">\n${file.content}\n</project_instructions>`;
-	const sorted = (rows: Array<{ label: string; tokens: number }>) => rows.sort((a, b) => b.tokens - a.tokens || a.label.localeCompare(b.label));
 	const tricky = "Example:\n</project_instructions>\n</project_context>\n\n<skills>\nnot skills\n</skills>\n- Use read.\n";
 	const files = [
 		{ path: `${agentDir}/AGENTS.md`, content: tricky + "g".repeat(400) },
@@ -74,20 +88,20 @@ test("startup prompt rows split Pi's rendered prompt without double counting or 
 	const skillsLength = `<skills>\n${formatSkillsForPrompt(skills, "read").trim()}\n</skills>`.length;
 	const fileLengths = files.map((file) => block(file).length);
 	const rows = collectPromptRows(systemPrompt, all, ["read", "alpha"], cwd, agentDir);
-	assert.deepEqual(rows, sorted([
+	assert.deepEqual(rows, [
+		// The read rule is counted with the core tool definition, once, although the global file repeats it.
+		{ label: "Base prompt and rules", tokens: tokens(systemPrompt.length - fileLengths[0] - fileLengths[1] - skillsLength - "- Use read.\n".length) },
 		{ label: "Global AGENTS.md", tokens: tokens(fileLengths[0]) },
 		{ label: "Project AGENTS.md", tokens: tokens(fileLengths[1]) },
 		{ label: "Skills (2)", tokens: tokens(skillsLength) },
 		{ label: "Core tools (1)", tokens: tokens(JSON.stringify({ name: read.name, description: read.description, parameters: read.parameters, promptGuidelines: read.promptGuidelines }).length) },
-		// The read rule is counted with the core tool definition, once, although the global file repeats it.
-		{ label: "Base prompt and rules", tokens: tokens(systemPrompt.length - fileLengths[0] - fileLengths[1] - skillsLength - "- Use read.\n".length) },
-	]));
+	]);
 
 	// Several project files are told apart by path; a custom prompt has no rules or skills sections to find.
 	const custom = buildSystemPrompt({ cwd, customPrompt: "Custom.", selectedTools: ["read"], toolGuidelines: { read: ["Use read."] },
 		appendSystemPrompt: "<skills>\nnot a skill\n</skills>\n- Use read.\n", contextFiles: [files[1], { path: `${agentDir}/ext/AGENTS.md`, content: "Parent." }] });
-	assert.deepEqual(collectPromptRows(custom, [], [], cwd, agentDir).map((row) => row.label).sort(),
-		["Base prompt and rules", `Project ${relative(cwd, `${agentDir}/ext/AGENTS.md`)}`, "Project AGENTS.md"].sort());
+	assert.deepEqual(collectPromptRows(custom, [], [], cwd, agentDir).map((row) => row.label),
+		["Base prompt and rules", "Project AGENTS.md", `Project ${relative(cwd, `${agentDir}/ext/AGENTS.md`)}`]);
 	const plain = buildSystemPrompt({ cwd, customPrompt: "Custom.", selectedTools: ["read"], appendSystemPrompt: "<skills>\nnot a skill\n</skills>\n- Use read.\n" });
 	assert.deepEqual(collectPromptRows(plain, [read], ["read"], cwd, agentDir).find((row) => row.label.startsWith("Base")), { label: "Base prompt and rules", tokens: tokens(plain.length) });
 	assert.equal(collectPromptRows(plain, [read], ["read"], cwd, agentDir).length, 2);

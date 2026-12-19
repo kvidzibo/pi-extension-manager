@@ -66,9 +66,8 @@ export function collectRows(tools: ToolInfo[], activeNames: string[]): Inventory
 		row.tokens = row.tokens === null || tokens === null ? null : row.tokens + tokens;
 		groups.set(key, row);
 	}
-	return [...groups.values()]
-		.map((row) => ({ ...row, tools: row.tools.sort() }))
-		.sort((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1) || a.extension.localeCompare(b.extension));
+	// Map preserves the first visible tool's position for each source in pi.getAllTools().
+	return [...groups.values()];
 }
 
 /**
@@ -85,6 +84,8 @@ export function collectPromptRows(prompt: string | PromptPreview, tools: ToolInf
 		rest -= length;
 	};
 	const { files, skills, rules: rendered } = parts ?? promptParts(systemPrompt);
+	// Standard prompts include model rules before context files; custom prompts append them.
+	if (ruleChars && rendered) add("Model rules", ruleChars);
 	if (files.length) {
 		// Pi loads its global file from the agent directory itself; a project may live below it.
 		const global = (path: string) => relative(agentDir, dirname(path)) === "";
@@ -95,7 +96,7 @@ export function collectPromptRows(prompt: string | PromptPreview, tools: ToolInf
 		}
 	}
 	if (skills) add(`Skills (${skills.split("\n  <skill>\n").length - 1})`, skills.length);
-	if (ruleChars) add("Model rules", ruleChars);
+	if (ruleChars && !rendered) add("Model rules", ruleChars);
 	const estimated = new Set(collectRows(tools, activeNames).flatMap((row) => row.tokens === null ? [] : row.tools));
 
 	const active = new Set(activeNames);
@@ -115,7 +116,7 @@ export function collectPromptRows(prompt: string | PromptPreview, tools: ToolInf
 		coreTokens += tokens ?? 0;
 	}
 	for (const rule of rules) rest -= rule.length + 3;
-	if (systemPrompt) rows.push({ label: "Base prompt and rules", tokens: Math.ceil(Math.max(0, rest) / 4) });
+	if (systemPrompt) rows.unshift({ label: "Base prompt and rules", tokens: Math.ceil(Math.max(0, rest) / 4) });
 	if (core) rows.push({ label: `Core tools (${core})`, tokens: coreTokens });
-	return rows.sort((a, b) => b.tokens - a.tokens || a.label.localeCompare(b.label));
+	return rows;
 }
