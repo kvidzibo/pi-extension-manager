@@ -86,3 +86,23 @@ test("inspector separates exposed definitions/results from unattributed content 
 	} } } as unknown as ExtensionCommandContext;
 	await showInspector(ctx, observed);
 });
+
+test("content viewer shows tabs as spaces but keeps other controls and tabs in titles escaped", async () => {
+	initTheme("dark");
+	const content = "if (ok) {\n\treturn \u001b[2J;\n}";
+	const inspection = inspectContext({ tools: [], active: [], messages: [], systemPrompt: content, scope: "Startup" });
+	inspection.sources.at(-1)!.items[0].label = "a\tb";
+	const tui = { mode: "regular", terminal: { rows: 45 }, requestRender() {} };
+	const ctx = { ui: { custom: async (factory: Function) => {
+		const menu = factory(tui, { fg: (_color: string, text: string) => text, bold: (text: string) => text }, getKeybindings(), () => {});
+		menu.handleInput("Shared");
+		menu.handleInput("\r");
+		menu.handleInput("\r");
+		const text = menu.render(80).join("\n");
+		assert.match(text, /^ {5}return \\u001b\[2J;/m);
+		assert.match(text, /a\\u0009b/);
+		assert.doesNotMatch(text, /\\u0009return/);
+	} } } as unknown as ExtensionCommandContext;
+	await showInspector(ctx, inspection);
+	assert.equal(inspection.sources.at(-1)!.items[0].content, content);
+});
