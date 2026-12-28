@@ -71,7 +71,7 @@ export async function showInspector(ctx: ExtensionCommandContext, inspection: In
 		function showContent(item: Contribution) {
 			let content = item.content;
 			try { content = JSON.stringify(JSON.parse(content), null, 2); } catch { /* Plain instruction text. */ }
-			const text = new Text(literalText(content), 1, 0);
+			const text = new Text(literalText(content.replace(/\t/g, "    ")), 1, 0);
 			const scroll = new ScrollView(text, { overscroll: "contain" });
 			let height = 10;
 			let total = 0;
